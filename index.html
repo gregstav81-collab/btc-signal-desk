@@ -127,6 +127,35 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 400px;grid-template-areas:
 <aside class="side">
 
 <style>
+.pg .big{font:600 30px/1.1 'IBM Plex Mono',monospace}
+.pg .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;margin-top:12px}
+.pg label{display:block;font-size:12px;color:var(--mute)}
+.pg input{width:100%;height:44px;margin-top:3px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:16px 'IBM Plex Mono',monospace}
+.pg .rail{position:relative;height:12px;border-radius:6px;background:linear-gradient(90deg,rgba(240,68,82,.55),#1a2430 25%,#1a2430 75%,rgba(31,191,117,.55));margin:12px 0 4px}
+.pg .rail i{position:absolute;top:-4px;width:4px;height:20px;margin-left:-2px;background:var(--ink);border-radius:2px;box-shadow:0 0 0 2px var(--panel)}
+.pg .rl{display:flex;justify-content:space-between;gap:6px;font:11px 'IBM Plex Mono',monospace;color:var(--mute)}
+.pg .warn{margin-top:10px;padding:8px 10px;border-radius:8px;font-size:13px;background:rgba(240,68,82,.12);border:1px solid rgba(240,68,82,.35)}
+.pg .size{margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);font-size:13px}
+.pg .size b{font-family:'IBM Plex Mono',monospace;white-space:nowrap}
+.pg details{margin-top:8px}.pg summary{cursor:pointer;font-size:13px;color:var(--mute);min-height:36px;display:flex;align-items:center}
+</style>
+<div class="card pg" id="propCard"><h3>Prop guard <small>numbers from your Kraken Prop screen</small></h3>
+  <div id="pgOut" class="note">Enter total equity and both limits to size trades inside your loss limits.</div>
+  <div class="grid2">
+    <label>Total equity<input id="pgEq" inputmode="decimal" autocomplete="off" placeholder="e.g. 5000"></label>
+    <label>Target equity<input id="pgTg" inputmode="decimal" autocomplete="off" placeholder="e.g. 5450"></label>
+    <label>Daily loss limit<input id="pgDl" inputmode="decimal" autocomplete="off" placeholder="e.g. 4850"></label>
+    <label>Drawdown limit<input id="pgDd" inputmode="decimal" autocomplete="off" placeholder="e.g. 4850"></label>
+  </div>
+  <details><summary>Risk settings</summary><div class="grid2">
+    <label>Risk per trade, % of room<input id="pgRk" inputmode="decimal" autocomplete="off"></label>
+    <label>Max leverage (BTC)<input id="pgLv" inputmode="decimal" autocomplete="off"></label>
+    <label>Daily loss % (resets 00:30 UTC)<input id="pgDp" inputmode="decimal" autocomplete="off"></label>
+    <label>Fee per side %<input id="pgFe" inputmode="decimal" autocomplete="off"></label>
+  </div></details>
+</div>
+
+<style>
 .fgrid{display:grid;gap:10px}
 .f{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--panel2)}
 .f.off{opacity:.45}
@@ -586,12 +615,8 @@ function renderHero(){
   const items=Object.keys(cfg.w).filter(k=>cfg.on[k]).map(k=>({k,c:cfg.w[k]*f[k].s,s:f[k].s,tag:f[k].tag})).sort((a,b)=>Math.abs(b.c)-Math.abs(a.c));
   const why=items.map(x=>`<li class="${x.s>0.05?'up':x.s<-0.05?'dn':''}"><b>${FNAME[x.k]}:</b> ${x.tag}</li>`).join('')+(cfg.on.sess&&f.sess.damp<1?'<li class="dn"><b>Damped ×0.6</b> — London open fakeout risk</li>':'');
   let plan='';
-  if(Math.abs(sc)>=cfg.thr/2){const dir=sc>0?1:-1,e=C[i],a=M.at[i],P=M.prof[i],stop=e-dir*1.5*a,cl=dir>0?M.clUp:M.clDn;let t1,t1l;
-    if(dir>0){if(e<P.poc){t1=P.poc;t1l='POC'}else if(e<P.vah){t1=P.vah;t1l='VAH'}else if(cl[0]){t1=cl[0].p;t1l='liq cluster'}else{t1=e+2*a;t1l='2 ATR'}}
-    else{if(e>P.poc){t1=P.poc;t1l='POC'}else if(e>P.val){t1=P.val;t1l='VAL'}else if(cl[0]){t1=cl[0].p;t1l='liq cluster'}else{t1=e-2*a;t1l='2 ATR'}}
-    if(Math.abs(t1-e)<0.6*a){t1=e+dir*1.5*a;t1l='1.5 ATR'}
-    const c2=cl.slice().sort((x,y)=>dir*(x.p-y.p)).find(c=>dir*(c.p-t1)>0.3*a),t2=c2?c2.p:t1+dir*1.5*a;
-    plan=`<div class="plan"><div><span>Entry (now)</span><b>${fP(e)}</b></div><div><span>Stop · 1.5 ATR</span><b class="dn">${fP(stop)}</b></div><div><span>Target 1 · ${t1l}</span><b class="up">${fP(t1)}</b></div><div><span>Target 2 · ${c2?'liq cluster':'ext'}</span><b class="up">${fP(t2)}</b></div><div><span>Reward : risk (T1)</span><b>1 : ${(Math.abs(t1-e)/Math.abs(e-stop)).toFixed(1)}</b></div><div><span>ATR(14)</span><b>${fP(a)}</b></div></div>`}
+  if(Math.abs(sc)>=cfg.thr/2){const pl=planFor(sc>0?1:-1),ps=propState(),sz=ps&&ps.risk>0?sizeFor(pl.e,pl.stop,ps.risk):null;
+    plan=`<div class="plan"><div><span>Entry (now)</span><b>${fP(pl.e)}</b></div><div><span>Stop · 1.5 ATR</span><b class="dn">${fP(pl.stop)}</b></div><div><span>Target 1 · ${pl.t1l}</span><b class="up">${fP(pl.t1)}</b></div><div><span>Target 2 · ${pl.c2?'liq cluster':'ext'}</span><b class="up">${fP(pl.t2)}</b></div><div><span>Reward : risk (T1)</span><b>1 : ${(Math.abs(pl.t1-pl.e)/Math.abs(pl.e-pl.stop)).toFixed(1)}</b></div><div><span>ATR(14)</span><b>${fP(pl.a)}</b></div>${sz?`<div><span>Prop size</span><b>${sz.sz.toFixed(4)} BTC</b></div><div><span>Loss at stop</span><b class="dn">$${sz.loss.toFixed(0)}</b></div>`:''}</div>`}
   const ls=M.sigs[M.sigs.length-1];let lsT='No BUY/SELL signal in loaded history at this threshold.';
   if(ls){const r=(C[i]/C[ls.i]-1)*(ls.side==='BUY'?1:-1);lsT=`Last signal: <b class="${ls.side==='BUY'?'up':'dn'}">${ls.side}</b> at <b>${fP(C[ls.i])}</b> · ${tLoc(S.bars[ls.i].t,{weekday:'short'})} · since then <b class="${r>=0?'up':'dn'}">${fPct(r)}</b>`}
   const h=$('#hero');h.className='hero '+cls;
@@ -599,6 +624,54 @@ function renderHero(){
    <div class="gauge"><i style="left:${(sc+100)/2}%"></i><em style="left:${(100-cfg.thr)/2}%"></em><em style="left:${(100+cfg.thr)/2}%"></em></div>
    <div class="gl"><span>Sell −100</span><span>threshold ±${cfg.thr}</span><span>Buy +100</span></div><ul class="why">${why}</ul>${plan}<p class="lastsig">${lsT}</p>`;
   document.title=`${act} ${fP(C[i])} · BTC Signal Desk`;
+}
+function planFor(dir){
+  const i=M.n-1,C=M.C,e=C[i],a=M.at[i],P=M.prof[i],stop=e-dir*1.5*a,cl=dir>0?M.clUp:M.clDn;let t1,t1l;
+  if(dir>0){if(e<P.poc){t1=P.poc;t1l='POC'}else if(e<P.vah){t1=P.vah;t1l='VAH'}else if(cl[0]){t1=cl[0].p;t1l='liq cluster'}else{t1=e+2*a;t1l='2 ATR'}}
+  else{if(e>P.poc){t1=P.poc;t1l='POC'}else if(e>P.val){t1=P.val;t1l='VAL'}else if(cl[0]){t1=cl[0].p;t1l='liq cluster'}else{t1=e-2*a;t1l='2 ATR'}}
+  if(Math.abs(t1-e)<0.6*a){t1=e+dir*1.5*a;t1l='1.5 ATR'}
+  const c2=cl.slice().sort((x,y)=>dir*(x.p-y.p)).find(c=>dir*(c.p-t1)>0.3*a),t2=c2?c2.p:t1+dir*1.5*a;
+  return {dir,e,a,stop,t1,t1l,t2,c2};
+}
+// ---------- prop guard ----------
+const PDEF={eq:null,tg:null,dl:null,dd:null,rk:25,lv:10,dp:3,fe:0.04};
+const prop=Object.assign({},PDEF,LS.get('prop',{}));
+function parseNum(v){v=String(v).trim().replace(/[$\s]|USD/gi,'');if(!v)return null;
+  if(v.includes(',')&&v.includes('.'))v=v.replace(/,/g,'');else if(/,\d{1,2}$/.test(v))v=v.replace(',','.');else v=v.replace(/,/g,'');
+  const n=parseFloat(v);return isFinite(n)?n:null}
+function propState(){const p=prop;if(!(p.eq>0&&p.dl>0&&p.dd>0))return null;
+  const floor=Math.max(p.dl,p.dd),room=p.eq-floor,risk=Math.max(0,room*(p.rk>0?p.rk:25)/100);
+  const nd=p.eq*(1-(p.dp>0?p.dp:3)/100),floor2=Math.max(nd,p.dd);
+  return {floor,room,risk,nd,floor2,room2:p.eq-floor2,toTg:p.tg>0?p.tg-p.eq:null}}
+function sizeFor(entry,stop,risk){const fe=(prop.fe!=null?prop.fe:0.04)/100,dist=Math.abs(entry-stop),lvMax=prop.lv>0?prop.lv:10;
+  let sz=risk/(dist+(entry+stop)*fe),capped=false;if(sz*entry/prop.eq>lvMax){sz=lvMax*prop.eq/entry;capped=true}
+  return {sz,notional:sz*entry,lev:sz*entry/prop.eq,loss:sz*(dist+(entry+stop)*fe),capped,fe}}
+function buildProp(){const map={pgEq:'eq',pgTg:'tg',pgDl:'dl',pgDd:'dd',pgRk:'rk',pgLv:'lv',pgDp:'dp',pgFe:'fe'};
+  for(const [id,k] of Object.entries(map)){const el=$('#'+id);el.value=prop[k]!=null?prop[k]:'';
+    el.oninput=()=>{prop[k]=parseNum(el.value);LS.set('prop',prop);if(M){renderProp();renderHero()}}}}
+function renderProp(){
+  const ps=propState(),out=$('#pgOut');if(!ps){out.className='note';out.textContent='Enter total equity and both limits to size trades inside your loss limits.';return}
+  const p=prop,now=Date.now(),d=new Date(now);let rs=Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate(),0,30);if(rs<=now)rs+=86400000;
+  const mins=Math.round((rs-now)/60000),cd=Math.floor(mins/60)+'h '+(mins%60)+'m',rsL=new Date(rs).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',hour12:false});
+  const f2=v=>v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+  const lo=ps.floor,hi=p.tg>lo?p.tg:p.eq+Math.max(ps.room,1),pos=clamp((p.eq-lo)/(hi-lo),0,1)*100;
+  const nTr=ps.risk>0?Math.floor(ps.room/ps.risk):0;
+  const sc=M?M.score[M.n-1]:0,dir=sc<0?-1:1,pl=M?planFor(dir):null,sz=pl&&ps.risk>0?sizeFor(pl.e,pl.stop,ps.risk):null;
+  let warn='';
+  if(ps.room<=0)warn='Equity is at or below your loss floor — the account is breached or about to be.';
+  else if(ps.room2<ps.risk*1.05&&ps.floor2>ps.floor)warn=`After the ${rsL} reset your room shrinks to $${f2(Math.max(0,ps.room2))}. One stopped trade at today's size would breach then — size down for anything held past the reset.`;
+  else if(ps.room<p.eq*0.01)warn='Room is under 1% of equity — consider sitting out until the next reset.';
+  const t1g=sz?sz.sz*Math.abs(pl.t1-pl.e)-sz.sz*(pl.e+pl.t1)*sz.fe:0;
+  out.className='';
+  out.innerHTML=`<div class="big ${ps.room>0?'':'dn'}">$${f2(Math.max(0,ps.room))}</div><div class="note" style="margin:2px 0 0">room before breach · floor ${f2(lo)} (${p.dl>=p.dd?'daily loss limit':'drawdown limit'})</div>
+   <div class="rail"><i style="left:${pos}%"></i></div><div class="rl"><span>floor ${fP(lo)}</span><span>equity ${fP(p.eq)}</span><span>${p.tg>0?'target '+fP(p.tg):''}</span></div>
+   <div class="kv">${ps.toTg!=null?`<span>To target</span><span class="up">${ps.toTg>0?'+$'+f2(ps.toTg)+' ('+fPct(ps.toTg/p.eq)+')':'reached'}</span>`:''}
+    <span>Risk per trade (${p.rk>0?p.rk:25}% of room)</span><span>$${f2(ps.risk)}</span>
+    <span>Full stop-outs before breach</span><span>${nTr}</span>
+    <span>Next daily reset ${rsL} (in ${cd})</span><span>limit ≈ ${fP(ps.nd)}</span>
+    <span>Room after reset, if flat</span><span>$${f2(Math.max(0,ps.room2))}</span></div>
+   ${sz?`<div class="size">${Math.abs(sc)>=cfg.thr?(dir>0?'BUY':'SELL')+' signal — size':'If you go '+(dir>0?'long':'short')+' now:'} <b>${sz.sz.toFixed(4)} BTC</b> · $${Math.round(sz.notional).toLocaleString('en-US')} notional · <b>${sz.lev.toFixed(1)}×</b>${sz.capped?' (capped at max leverage)':''}<br>Stop ${fP(pl.stop)} loses <b class="dn">$${sz.loss.toFixed(2)}</b> incl. ${(sz.fe*100).toFixed(2)}% fees · T1 ${fP(pl.t1)} makes <b class="up">$${t1g.toFixed(2)}</b>${ps.toTg>0?` (${Math.round(t1g/ps.toTg*100)}% of the way to target)`:''}</div>`:''}
+   ${warn?`<div class="warn">${warn}</div>`:''}`;
 }
 function renderFactors(){
   const i=M.n-1,f=M.F[i],b=S.bars[i],P=M.prof[i],T=TF[cfg.tf];
@@ -677,7 +750,7 @@ function renderHeader(){const b=S.bars,n=b.length,c=b[n-1].c,T=TF[cfg.tf],k=Math
 function setStatus(ok,msg){$('#liveDot').className='dot '+(ok?'live':'err');$('#upd').textContent=msg;
   const s=$('#status');[...s.querySelectorAll('.src')].forEach(x=>x.remove());
   for(const [k,v] of [['BTC',S.src.btc],['DXY',S.src.fx],['Liq model',M?(M.mode==='oi'?'Binance OI':M.mode==='perp'?'OKX perp vol':'spot vol'):null],['Prints',S.src.prints]]){if(!v)continue;const sp=document.createElement('span');sp.className='src';sp.textContent=`${k}: ${v}`;s.appendChild(sp)}}
-function renderAll(appended){if(!M)return;renderHeader();drawCharts(appended);renderHero();renderFactors();renderLiq();renderThesis();renderHistory();renderClock();checkAlert()}
+function renderAll(appended){if(!M)return;renderHeader();drawCharts(appended);renderHero();renderProp();renderFactors();renderLiq();renderThesis();renderHistory();renderClock();checkAlert()}
 
 // ---------- alerts ----------
 function beep(up){try{const ac=beep.ac||(beep.ac=new (window.AudioContext||window.webkitAudioContext)());ac.resume&&ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=up?880:330;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(0.0001,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.25,ac.currentTime+0.02);g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+0.6);o.start();o.stop(ac.currentTime+0.65)}catch(e){}}
@@ -720,12 +793,12 @@ async function slowOI(){const g=S.gen,[oi,perp]=await Promise.all([loadOI(cfg.tf
 
 function boot(){
   if(!LW){$('#hero').innerHTML='<p class="lastsig">Chart library failed to load (needs internet access to cdn.jsdelivr.net).</p>';return}
-  initCharts();buildSettings();syncToggles();
+  initCharts();buildSettings();buildProp();syncToggles();
   document.querySelectorAll('#tfSeg button').forEach(b=>b.onclick=()=>{if(cfg.tf===b.dataset.tf)return;cfg.tf=b.dataset.tf;save();document.querySelectorAll('#tfSeg button').forEach(x=>x.classList.toggle('on',x===b));loadAll()});
   document.querySelectorAll('[data-show]').forEach(b=>b.onclick=()=>{const k=b.dataset.show;cfg.show[k]=!cfg.show[k];save();syncToggles();ch.ov.req&&ch.ov.req()});
   document.querySelectorAll('.modes button').forEach(b=>b.onclick=()=>{cfg.sessMode=b.dataset.mode;save();recalc()});
   renderHeaderTf();loadAll();renderClock();
-  setInterval(fast,15000);setInterval(slowFx,120000);setInterval(slowOI,300000);setInterval(()=>loadStats().then(recalc),1800000);setInterval(renderClock,30000);
+  setInterval(fast,15000);setInterval(slowFx,120000);setInterval(slowOI,300000);setInterval(()=>loadStats().then(recalc),1800000);setInterval(()=>{renderClock();if(M)renderProp()},30000);
 }
 function renderHeaderTf(){document.querySelectorAll('#tfSeg button').forEach(x=>x.classList.toggle('on',x.dataset.tf===cfg.tf))}
 boot();
