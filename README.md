@@ -37,6 +37,15 @@ NTFY_TOPIC=your-topic caffeinate -i node btc-alerts.mjs
 
 `caffeinate -i` keeps the Mac awake while the script runs. You get a "BTC Signal Desk alerts are on" push when it starts.
 
+**Auto-start on a Mac.** This installs the script as a background service. It starts at login, restarts itself if it crashes, and stops any copy you started by hand:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/gregstav81-collab/btc-signal-desk/main/alerts/install-mac.sh | NTFY_TOPIC=your-topic bash
+```
+
+- Log: `tail -f ~/Library/Logs/btc-signal-desk.log`
+- Uninstall: the same command with `| bash -s uninstall`
+
 ### What you'll receive
 
 - **BUY/SELL signals** with entry, stop, targets and the top reasons. They're checked on every closed bar.
