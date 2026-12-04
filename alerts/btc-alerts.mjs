@@ -16,6 +16,8 @@
 //   THR          signal threshold, default 45 (same as the page)
 //   LEAN         "1" = also alert when the score crosses half the threshold
 //   SESSIONS     "0" = no London/NY open heads-ups (default on)
+//   HEADSUP_MIN  minutes before an open to send the heads-up (default 5).
+//                Values over 5 use a 60-minute window (hourly runs: exactly one heads-up per open)
 //   ONCE         "1" = print the current state once and exit (for testing)
 //   DRY          "1" = print alerts instead of sending them
 //   PAGE         page to load the engine from (default the GitHub Pages site)
@@ -33,6 +35,8 @@ const TFS = (process.env.TFS || '15m').split(',').map(s => s.trim()).filter(Bool
 const THR = Number(process.env.THR || 45);
 const LEAN = process.env.LEAN === '1';
 const SESSIONS = process.env.SESSIONS !== '0';
+const HEADSUP = Number(process.env.HEADSUP_MIN || 5);
+const HEADSUP_FROM = HEADSUP > 5 ? HEADSUP - 60 : 0;
 const ONCE = process.env.ONCE === '1';
 const DRY = process.env.DRY === '1' || (!TOPIC && !(TG_TOKEN && TG_CHAT));
 const STATE_FILE = path.join(os.homedir(), '.btc-signal-desk-alerts.json');
@@ -181,7 +185,7 @@ async function checkSessions(lastM) {
   ];
   for (const [name, t, tip] of events) {
     const mins = (t - now) / 60000;
-    if (mins > 0 && mins <= 5) {
+    if (mins > HEADSUP_FROM && mins <= HEADSUP) {
       const key = `sess|${ld}|${name}`;
       if (state.sent[key]) continue;
       let extra = '';
@@ -189,7 +193,7 @@ async function checkSessions(lastM) {
         const i = lastM.n - 1, sc = lastM.score[i];
         extra = `\nLive score ${E.cfg.tf}: ${sc > 0 ? '+' : ''}${Math.round(sc)} · price ${E.fP(lastM.C[i])}\n${lastM.F[i].sess.tag}`;
       }
-      await push({ title: `${name} in ${Math.ceil(mins)} min`, body: tip + extra, tags: ['alarm_clock'], priority: 3 });
+      await push({ title: mins > 0 ? `${name} in ${Math.ceil(mins)} min` : `${name} started ${Math.max(1, Math.round(-mins))} min ago`, body: tip + extra, tags: ['alarm_clock'], priority: 3 });
       remember(key);
     }
   }
@@ -204,12 +208,14 @@ async function main() {
           : `Sending to ${[TOPIC && 'ntfy topic ' + TOPIC, TG_CHAT && 'Telegram chat ' + TG_CHAT].filter(Boolean).join(' + ')}`);
 
   if (ONCE) {
+    let lastM = null;
     for (const tf of TFS) {
-      const M = await checkTf(tf);
+      const M = lastM = await checkTf(tf);
       const i = M.n - 1, last = M.sigs[M.sigs.length - 1];
       console.log(`\n${tf}: live score ${Math.round(M.score[i])} · price ${E.fP(M.C[i])}\n${reasons(M, i, 5)}`);
       if (last) console.log(`Last signal: ${last.side} at ${E.fP(M.C[last.i])} (${new Date(E.S.bars[last.i].t * 1000).toLocaleString([], { hour12: false })})`);
     }
+    await checkSessions(lastM);
     return;
   }
 
