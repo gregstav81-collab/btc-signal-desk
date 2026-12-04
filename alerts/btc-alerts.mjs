@@ -111,10 +111,11 @@ async function push({ title, body, tags = [], priority = 3 }) {
   if (DRY) { log('[DRY]', title, '\n' + body); return; }
   const jobs = [];
   if (TOPIC) {
-    jobs.push(fetch(`${SERVER}/${encodeURIComponent(TOPIC)}`, {
+    // JSON publish keeps UTF-8 titles intact (header titles mangle characters like "·")
+    jobs.push(fetch(SERVER, {
       method: 'POST',
-      body,
-      headers: { Title: title, Tags: tags.join(','), Priority: String(priority), Click: PAGE },
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ topic: TOPIC, title, message: body, tags, priority, click: PAGE }),
     }).then(r => { if (!r.ok) throw new Error('ntfy HTTP ' + r.status); }));
   }
   if (TG_TOKEN && TG_CHAT) {
