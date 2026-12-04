@@ -18,7 +18,9 @@
 //   SESSIONS     "0" = no London/NY open heads-ups (default on)
 //   HEADSUP_MIN  minutes before an open to send the heads-up (default 5).
 //                Values over 5 use a 60-minute window (hourly runs: exactly one heads-up per open)
-//   ONCE         "1" = print the current state once and exit (for testing)
+//   ONCE         "1" = check once and exit (for scheduled runs). With an ntfy topic,
+//                pushes are de-duplicated against the topic's recent history, so
+//                frequent runs never repeat the same alert.
 //   DRY          "1" = print alerts instead of sending them
 //   PAGE         page to load the engine from (default the GitHub Pages site)
 
@@ -87,6 +89,23 @@ function remember(key) {
   try { fs.writeFileSync(STATE_FILE, JSON.stringify(state)); } catch (e) {}
 }
 
+// ---------- de-duplication against ntfy history (for ONCE runs) ----------
+let recent = null;
+async function recentMsgs() {
+  if (recent || !TOPIC || DRY) return recent || [];
+  try {
+    const r = await fetch(`${SERVER}/${encodeURIComponent(TOPIC)}/json?poll=1&since=3h`);
+    const t = await r.text();
+    recent = t.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch (e) { return null; } })
+      .filter(m => m && m.event === 'message').map(m => ({ title: m.title || '', message: m.message || '' }));
+  } catch (e) { recent = []; }
+  return recent;
+}
+async function alreadySent(titleStart, bodyHas) {
+  const list = await recentMsgs();
+  return list.some(m => m.title.startsWith(titleStart) && (!bodyHas || m.message.includes(bodyHas)));
+}
+
 // ---------- push ----------
 async function push({ title, body, tags = [], priority = 3 }) {
   if (DRY) { log('[DRY]', title, '\n' + body); return; }
@@ -145,11 +164,12 @@ async function checkTf(tf) {
   log(`${tf} closed bar ${new Date(bar.t * 1000).toLocaleTimeString([], { hour12: false })} score ${sc == null ? '—' : Math.round(sc)} · price ${E.fP(bar.c)}${sig ? ' · ' + sig.side : ''}`);
   if (sig) {
     const key = `${tf}|${bar.t}|${sig.side}`;
-    if (!state.sent[key]) {
+    const barTag = `${tf} bar closed ${new Date((bar.t + E.TF[tf].sec) * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false })}`;
+    if (!state.sent[key] && !(await alreadySent(`${sig.side} BTC ${tf}`, barTag))) {
       const buy = sig.side === 'BUY';
       await push({
         title: `${sig.side} BTC ${tf} · score ${sc > 0 ? '+' : ''}${Math.round(sc)} · ${E.fP(bar.c)}`,
-        body: `${planText(M, buy ? 1 : -1)}\n${reasons(M, i)}`,
+        body: `${planText(M, buy ? 1 : -1)}\n${reasons(M, i)}\n${barTag}`,
         tags: [buy ? 'green_circle' : 'red_circle', 'chart_with_upwards_trend'],
         priority: 5,
       });
@@ -160,7 +180,7 @@ async function checkTf(tf) {
     const up = sc >= half && prev < half, dn = sc <= -half && prev > -half;
     if (up || dn) {
       const key = `${tf}|${bar.t}|lean`;
-      if (!state.sent[key]) {
+      if (!state.sent[key] && !(await alreadySent(`Lean ${up ? 'long' : 'short'} BTC ${tf} · score ${Math.round(sc)} · ${E.fP(bar.c)}`))) {
         await push({
           title: `Lean ${up ? 'long' : 'short'} BTC ${tf} · score ${Math.round(sc)} · ${E.fP(bar.c)}`,
           body: reasons(M, i), tags: [up ? 'arrow_up' : 'arrow_down'], priority: 3,
@@ -187,7 +207,7 @@ async function checkSessions(lastM) {
     const mins = (t - now) / 60000;
     if (mins > HEADSUP_FROM && mins <= HEADSUP) {
       const key = `sess|${ld}|${name}`;
-      if (state.sent[key]) continue;
+      if (state.sent[key] || await alreadySent(name)) continue;
       let extra = '';
       if (lastM) {
         const i = lastM.n - 1, sc = lastM.score[i];
