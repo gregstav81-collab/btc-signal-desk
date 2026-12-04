@@ -222,13 +222,20 @@ td.n,th.n{text-align:right;font-family:'IBM Plex Mono',monospace;white-space:now
 .set .wrow input[type=range]{accent-color:var(--poc)}
 .set input[type=checkbox]{width:20px;height:20px;accent-color:var(--buy)}
 .set output{font-family:'IBM Plex Mono',monospace;text-align:right}
+.ntfy{display:grid;gap:8px;padding-top:6px;border-top:1px solid var(--line)}
+.ntfy input:not([type]){width:100%;height:44px;margin-top:3px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel2);color:var(--ink);font:16px 'IBM Plex Mono',monospace}
+.ntrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .btn{height:40px;border-radius:8px;border:1px solid var(--line);background:#16202b;color:var(--ink);cursor:pointer;padding:0 12px}
 </style>
 <div class="card"><h3>Settings</h3>
   <div class="set" id="settings">
     <label>Signal threshold (score needed for BUY / SELL) <output id="thrOut"></output><input type="range" id="thr" min="25" max="80" step="5"></label>
     <div id="wRows"></div>
-    <label><span>Alert sound + notification on new signal</span><input type="checkbox" id="snd"></label>
+    <label><span>Alert sound on new signal (only while this page is open)</span><input type="checkbox" id="snd"></label>
+    <div class="ntfy"><label style="display:block"><span>Phone push: ntfy topic</span><input id="ntTopic" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="your secret topic name"></label>
+      <div class="ntrow"><button class="btn" id="ntTest" type="button">Send test push</button><span id="ntMsg" class="note" style="margin:0"></span></div>
+      <label><span>Also push signals from this page while it is open</span><input type="checkbox" id="ntOn"></label>
+      <p class="note">For alerts with the page closed, run the alert script — see the guide in the repo README.</p></div>
     <button class="btn" id="resetBtn">Reset settings</button>
   </div>
 </div>
@@ -249,7 +256,7 @@ footer p{margin:4px 0}
 {
 // ---------- config & state ----------
 const LS={get(k,d){try{const v=localStorage.getItem('bsd:'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('bsd:'+k,JSON.stringify(v))}catch(e){}}};
-const DEF={tf:'15m',thr:45,w:{stoch:25,poc:20,dxy:20,sess:20,liq:15},on:{stoch:true,poc:true,dxy:true,sess:true,liq:true},sessMode:'thesis',sound:false,show:{heat:true,prints:true,vp:true,sess:true}};
+const DEF={nt:'',ntOn:false,tf:'15m',thr:45,w:{stoch:25,poc:20,dxy:20,sess:20,liq:15},on:{stoch:true,poc:true,dxy:true,sess:true,liq:true},sessMode:'thesis',sound:false,show:{heat:true,prints:true,vp:true,sess:true}};
 const saved=LS.get('cfg',{});
 const cfg=Object.assign({},DEF,saved);
 cfg.w=Object.assign({},DEF.w,saved.w);cfg.on=Object.assign({},DEF.on,saved.on);cfg.show=Object.assign({},DEF.show,saved.show);
@@ -755,9 +762,11 @@ function renderAll(appended){if(!M)return;renderHeader();drawCharts(appended);re
 // ---------- alerts ----------
 function beep(up){try{const ac=beep.ac||(beep.ac=new (window.AudioContext||window.webkitAudioContext)());ac.resume&&ac.resume();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=up?880:330;o.connect(g);g.connect(ac.destination);g.gain.setValueAtTime(0.0001,ac.currentTime);g.gain.exponentialRampToValueAtTime(0.25,ac.currentTime+0.02);g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+0.6);o.start();o.stop(ac.currentTime+0.65)}catch(e){}}
 function checkAlert(){const s=M.sigs[M.sigs.length-1];if(!s||s.i!==M.n-2)return;const key=cfg.tf+'|'+S.bars[s.i].t+'|'+s.side;if(key===S.lastSig)return;S.lastSig=key;LS.set('lastSig',key);
+  if(cfg.ntOn&&cfg.nt){const pl=planFor(s.side==='BUY'?1:-1);ntfySend(`${s.side} BTC ${cfg.tf} · score ${Math.round(s.sc)} · ${fP(M.C[s.i])}`,`Entry ~${fP(pl.e)} · Stop ${fP(pl.stop)} · T1 ${fP(pl.t1)} (${pl.t1l}) · T2 ${fP(pl.t2)}`,s.side==='BUY'?'green_circle':'red_circle',5).catch(()=>{})}
   if(!cfg.sound)return;beep(s.side==='BUY');try{if(window.Notification&&Notification.permission==='granted')new Notification(`BTC ${s.side} signal (${cfg.tf})`,{body:`Score ${Math.round(s.sc)} at ${fP(M.C[s.i])}`})}catch(e){}}
 
 // ---------- settings ----------
+async function ntfySend(title,body,tag,prio){const r=await fetch('https://ntfy.sh/'+encodeURIComponent(cfg.nt),{method:'POST',body,headers:{Title:title,Tags:tag||'',Priority:String(prio||3),Click:location.href.split('#')[0]}});if(!r.ok)throw new Error('ntfy '+r.status)}
 function buildSettings(){
   const thr=$('#thr');thr.value=cfg.thr;$('#thrOut').textContent=cfg.thr;
   thr.oninput=()=>{$('#thrOut').textContent=thr.value};thr.onchange=()=>{cfg.thr=+thr.value;save();recalc()};
@@ -765,7 +774,11 @@ function buildSettings(){
   document.querySelectorAll('[data-on]').forEach(x=>x.onchange=()=>{cfg.on[x.dataset.on]=x.checked;save();recalc()});
   document.querySelectorAll('[data-w]').forEach(x=>{x.oninput=()=>{$('#wo-'+x.dataset.w).textContent=x.value};x.onchange=()=>{cfg.w[x.dataset.w]=+x.value;save();recalc()}});
   const snd=$('#snd');snd.checked=cfg.sound;snd.onchange=()=>{cfg.sound=snd.checked;save();if(cfg.sound){beep(true);try{window.Notification&&Notification.permission==='default'&&Notification.requestPermission().catch(()=>{})}catch(e){}}};
-  $('#resetBtn').onclick=()=>{const tf=cfg.tf;Object.assign(cfg,JSON.parse(JSON.stringify(DEF)),{tf});save();buildSettings();syncToggles();recalc()};
+  const nt=$('#ntTopic'),ntOn=$('#ntOn');nt.value=cfg.nt||'';ntOn.checked=!!cfg.ntOn;
+  nt.oninput=()=>{cfg.nt=nt.value.trim();save()};ntOn.onchange=()=>{cfg.ntOn=ntOn.checked;save()};
+  $('#ntTest').onclick=async()=>{const m=$('#ntMsg');if(!cfg.nt){m.textContent='Enter your topic first.';return}m.textContent='Sending…';
+    try{await ntfySend('BTC Signal Desk test','If you see this, phone alerts work. Price '+(M?fP(M.C[M.n-1]):'—'),'white_check_mark',3);m.textContent='Sent — check your phone.'}catch(e){m.textContent='Failed: '+e.message}};
+  $('#resetBtn').onclick=()=>{const tf=cfg.tf,ntv=cfg.nt,nto=cfg.ntOn;Object.assign(cfg,JSON.parse(JSON.stringify(DEF)),{tf,nt:ntv,ntOn:nto});save();buildSettings();syncToggles();recalc()};
 }
 function syncToggles(){document.querySelectorAll('[data-show]').forEach(b=>b.setAttribute('aria-pressed',String(!!cfg.show[b.dataset.show])))}
 function recalc(){compute();renderAll(false)}

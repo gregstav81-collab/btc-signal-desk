@@ -19,3 +19,43 @@ All data comes from public endpoints, fetched directly in the browser: Binance s
 Everything is in a single file, `index.html`, with no build step.
 
 Signals are rules-based estimates, not financial advice. The heat map is a model, not exchange order data.
+
+## Phone alerts (page closed, phone locked)
+
+A web page can't run in the background on an iPhone, so alerts come from a small script running on an always-on computer. It loads the same signal engine as the page and pushes to your phone.
+
+**1. Phone setup.** Install the free **ntfy** app from the App Store or Google Play. Tap **+**, pick a hard-to-guess topic name, and subscribe.
+
+**2. Test.** On the page, under Settings, enter the same topic and tap **Send test push**.
+
+**3. Run the script.** You need [Node.js](https://nodejs.org) 18 or newer. These steps are for a Mac, but any always-on machine works:
+
+```bash
+curl -O https://raw.githubusercontent.com/gregstav81-collab/btc-signal-desk/main/alerts/btc-alerts.mjs
+NTFY_TOPIC=your-topic caffeinate -i node btc-alerts.mjs
+```
+
+`caffeinate -i` keeps the Mac awake while the script runs. You get a "BTC Signal Desk alerts are on" push when it starts.
+
+### What you'll receive
+
+- **BUY/SELL signals** with entry, stop, targets and the top reasons. They're checked on every closed bar.
+- **London open and NY open heads-ups**, 5 minutes before each open (weekdays).
+
+### Options
+
+| Variable | What it does | Example |
+|---|---|---|
+| `TFS` | Timeframes to watch | `TFS=15m,1h` |
+| `THR` | Signal threshold (default 45) | `THR=50` |
+| `LEAN` | Also alert on half-threshold "lean" moves | `LEAN=1` |
+| `SESSIONS` | Turn off the session heads-ups | `SESSIONS=0` |
+| `ONCE` | Print the current state and exit | `ONCE=1` |
+
+**Telegram instead of, or as well as, ntfy:**
+
+1. Create a bot with @BotFather.
+2. Send the bot a message.
+3. Run the script with `TG_TOKEN=... TG_CHAT=...`.
+
+Keep your tokens and topic out of this public repo.
