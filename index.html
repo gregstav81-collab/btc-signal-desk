@@ -256,7 +256,7 @@ footer p{margin:4px 0}
 {
 // ---------- config & state ----------
 const LS={get(k,d){try{const v=localStorage.getItem('bsd:'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('bsd:'+k,JSON.stringify(v))}catch(e){}}};
-const DEF={nt:'',ntOn:false,tf:'15m',thr:45,w:{stoch:25,poc:20,dxy:20,sess:20,liq:15},on:{stoch:true,poc:true,dxy:true,sess:true,liq:true},sessMode:'thesis',sound:false,show:{heat:true,prints:true,vp:true,sess:true}};
+const DEF={nt:'',ntOn:false,tf:'15m',thr:45,w:{trend:25,stoch:20,poc:15,dxy:15,sess:15,liq:10},on:{trend:true,stoch:true,poc:true,dxy:true,sess:true,liq:true},sessMode:'thesis',sound:false,show:{heat:true,prints:true,vp:true,sess:true}};
 const saved=LS.get('cfg',{});
 const cfg=Object.assign({},DEF,saved);
 cfg.w=Object.assign({},DEF.w,saved.w);cfg.on=Object.assign({},DEF.on,saved.on);cfg.show=Object.assign({},DEF.show,saved.show);
@@ -266,7 +266,7 @@ const TF={
  '15m':{bn:'15m',kr:15,okx:'15m',oi:'15m',sec:900,vp:192,dl:16,cw:300,hz:16},
  '1h':{bn:'1h',kr:60,okx:'1H',oi:'1h',sec:3600,vp:120,dl:6,cw:240,hz:8},
  '4h':{bn:'4h',kr:240,okx:'4H',oi:'4h',sec:14400,vp:90,dl:3,cw:180,hz:6}};
-const FNAME={stoch:'Stochastics',poc:'POC / value area',dxy:'DXY (dollar)',sess:'Session timing',liq:'Liquidity pull'};
+const FNAME={trend:'Trend / momentum',stoch:'Stochastics',poc:'POC / value area',dxy:'DXY (dollar)',sess:'Session timing',liq:'Liquidity pull'};
 const S={bars:[],fx:null,oi:null,perp:null,oiNow:null,prints:LS.get('prints',[]),stats:null,src:{},gen:0,lastSig:LS.get('lastSig',null),first:true};
 let M=null;
 
@@ -363,6 +363,7 @@ function smaN(a,n){const o=Array(a.length).fill(null);for(let i=n-1;i<a.length;i
 function stoch(H,L,C,n=14,k=3,d=3){const raw=Array(C.length).fill(null);for(let i=n-1;i<C.length;i++){let hh=-Infinity,ll=Infinity;for(let j=i-n+1;j<=i;j++){if(H[j]>hh)hh=H[j];if(L[j]<ll)ll=L[j]}raw[i]=hh===ll?50:(C[i]-ll)/(hh-ll)*100}const K=smaN(raw,k);return {K,D:smaN(K,d)}}
 function rsi(C,n=14){const o=Array(C.length).fill(null);let g=0,l=0;for(let i=1;i<C.length;i++){const ch=C[i]-C[i-1],u=Math.max(ch,0),dn=Math.max(-ch,0);if(i<=n){g+=u;l+=dn;if(i===n){g/=n;l/=n;o[i]=l===0?100:100-100/(1+g/l)}}else{g=(g*(n-1)+u)/n;l=(l*(n-1)+dn)/n;o[i]=l===0?100:100-100/(1+g/l)}}return o}
 function stochRsi(C,rn=14,sn=14,k=3,d=3){const r=rsi(C,rn),raw=Array(C.length).fill(null);for(let i=sn;i<C.length;i++){let hh=-Infinity,ll=Infinity,ok=true;for(let j=i-sn+1;j<=i;j++){if(r[j]==null){ok=false;break}if(r[j]>hh)hh=r[j];if(r[j]<ll)ll=r[j]}if(ok)raw[i]=hh===ll?50:(r[i]-ll)/(hh-ll)*100}const K=smaN(raw,k);return {K,D:smaN(K,d)}}
+function emaA(C,n){const o=Array(C.length).fill(null),k=2/(n+1);let e=null;for(let i=0;i<C.length;i++){if(i===n-1){let s=0;for(let j=0;j<n;j++)s+=C[j];e=s/n;o[i]=e}else if(i>=n){e=C[i]*k+e*(1-k);o[i]=e}}return o}
 function atr(H,L,C,n=14){const o=Array(C.length).fill(null);let a=0;for(let i=1;i<C.length;i++){const tr=Math.max(H[i]-L[i],Math.abs(H[i]-C[i-1]),Math.abs(L[i]-C[i-1]));if(i<=n){a+=tr;if(i===n){a/=n;o[i]=a}}else{a=(a*(n-1)+tr)/n;o[i]=a}}return o}
 function profile(bars,i0,i1,nb=48){
   let hi=-Infinity,lo=Infinity;for(let j=i0;j<=i1;j++){if(bars[j].h>hi)hi=bars[j].h;if(bars[j].l<lo)lo=bars[j].l}
@@ -483,7 +484,7 @@ function stochF(K,D,i){const a=stochAt(K,D,i),p=stochAt(K,D,i-1);if(Math.abs(p.s
 function compute(){
   const bars=S.bars,n=bars.length;if(n<80)return;const T=TF[cfg.tf];
   const H=bars.map(b=>b.h),Lw=bars.map(b=>b.l),C=bars.map(b=>b.c);
-  const st=stoch(H,Lw,C),sr=stochRsi(C),at=atr(H,Lw,C);
+  const st=stoch(H,Lw,C),sr=stochRsi(C),at=atr(H,Lw,C),e20=emaA(C,20),e50=emaA(C,50);
   const start=Math.max(T.vp,n-650);
   const prof=Array(n).fill(null);for(let i=start-1;i<n;i++)prof[i]=profile(bars,i-T.vp+1,i,48);
   const dxy=alignDXY(bars,S.fx);
@@ -499,7 +500,19 @@ function compute(){
   const wsum=Object.keys(cfg.w).reduce((a,k)=>a+(cfg.on[k]?cfg.w[k]:0),0)||1;
   for(let i=start;i<n;i++){const b=bars[i],P=prof[i],pP=prof[i-1],a=at[i]||b.c*0.003;
     const f1=stochF(st.K,st.D,i),f1b=stochF(sr.K,sr.D,i);
-    const fs={s:clamp(0.55*f1.s+0.45*f1b.s,-1,1),tag:`Stoch ${f1.tag}; StochRSI ${f1b.tag}`};
+    let ft={s:0,tag:'warming up',regime:0};
+    if(e50[i]!=null&&e20[i-5]!=null){const gap=(e20[i]-e50[i])/a,slope=(e20[i]-e20[i-5])/a,pos=(b.c-e20[i])/a,imp=(b.c-C[i-4])/a;
+      let s=0.4*clamp(gap/2,-1,1)+0.35*clamp(slope/1.5,-1,1)+0.25*clamp(pos/1.5,-1,1);const rg=gap<0&&slope<0?-1:gap>0&&slope>0?1:0;
+      let tag=rg<0?'downtrend — EMA20 below EMA50 and falling':rg>0?'uptrend — EMA20 above EMA50 and rising':'no clear trend';
+      if(Math.abs(imp)>=3){s=Math.sign(imp)*Math.max(Math.abs(s),0.9);tag=`impulse ${imp<0?'down':'up'} — ${Math.abs(imp).toFixed(1)} ATR in 4 bars`}
+      ft={s:clamp(s,-1,1),tag,regime:rg}}
+    let fsS=clamp(0.55*f1.s+0.45*f1b.s,-1,1),fsT=`Stoch ${f1.tag}; StochRSI ${f1b.tag}`;
+    const kx=st.K[i],dx=st.D[i],pk=st.K[i-1],pd=st.D[i-1],bx=kx!=null&&pk!=null&&kx<dx&&pk>=pd,ux=kx!=null&&pk!=null&&kx>dx&&pk<=pd;
+    if(ft.regime<0&&bx&&pk>40){fsS=Math.min(fsS,-0.8);fsT=`Stoch bear cross from ${Math.round(pk)} inside a downtrend`}
+    else if(ft.regime>0&&ux&&pk<60){fsS=Math.max(fsS,0.8);fsT=`Stoch bull cross from ${Math.round(pk)} inside an uptrend`}
+    else if(ft.regime<0&&fsS>0){fsS*=0.25;fsT+=' — oversold ignored in a downtrend'}
+    else if(ft.regime>0&&fsS<0){fsS*=0.25;fsT+=' — overbought ignored in an uptrend'}
+    const fs={s:fsS,tag:fsT};
     let fp={s:0,tag:'no profile'};
     if(P&&pP){const c=b.c,pc=C[i-1];
       if(pc<pP.poc&&c>P.poc)fp={s:0.8,tag:'reclaimed the POC'};
@@ -508,9 +521,11 @@ function compute(){
       else if(c<P.poc&&b.h>=P.poc-0.25*a)fp={s:-0.6,tag:'rejected at POC'};
       else if(b.l<=P.val&&c>P.val)fp={s:0.5,tag:'bounced off value-area low'};
       else if(b.h>=P.vah&&c<P.vah)fp={s:-0.5,tag:'rejected at value-area high'};
+      else if(c<P.val&&pc<pP.val)fp={s:-0.7,tag:'accepted below the value area — breakdown'};
+      else if(c>P.vah&&pc>pP.vah)fp={s:0.7,tag:'accepted above the value area — breakout'};
       else fp=c>P.poc?{s:0.3,tag:'holding above POC'}:{s:-0.3,tag:'stuck below POC'}}
-    let fd={s:0,tag:'no DXY data'},z=null,cr=null;
-    if(fxClosed(b.t))fd={s:0,tag:'FX market closed — DXY frozen'};
+    let fd={s:0,tag:'no DXY data',off:true},z=null,cr=null;
+    if(fxClosed(b.t))fd={s:0,tag:'FX market closed — DXY frozen, weight moved to other factors',off:true};
     else if(dch[i]!=null){const sd=sdAt(i)||Math.abs(dch[i])||1e-4;z=dch[i]/sd;cr=corrAt(i);
       const link=cr==null?0.6:cr<0?clamp(-cr/0.3,0.25,1):0.25;fd={s:-clamp(z/1.5,-1,1)*link,
         tag:Math.abs(z)<0.3?'dollar flat':(z>0?'dollar rising → headwind':'dollar falling → tailwind')}}
@@ -518,17 +533,22 @@ function compute(){
     let up=0,dn=0;const base=i*lm.nb;
     for(let q=0;q<lm.nb;q++){const p=lm.p0+(q+0.5)*lm.bs,d=(p-b.c)/b.c,ad=Math.abs(d);if(ad>0.04||ad<0.001)continue;const v=lm.heat[base+q]*(1-ad/0.04);if(d>0)up+=v;else dn+=v}
     const fl={s:up+dn>0?0.8*(up-dn)/(up+dn):0,tag:up>dn*1.2?'bigger liquidation pool above → magnet up':dn>up*1.2?'bigger liquidation pool below → magnet down':'pools balanced',up,dn};
-    const f={stoch:fs,poc:fp,dxy:fd,sess:ss,liq:fl,z,cr};
-    let raw=0;for(const k of Object.keys(cfg.w))if(cfg.on[k])raw+=cfg.w[k]*f[k].s;raw=raw/wsum*100;
+    const act={};for(const k of Object.keys(cfg.w))act[k]=!!cfg.on[k];
+    if(fd.off)act.dxy=false;if(ss.key==='off'||ss.key==='wkd'||ss.key==='asia')act.sess=false;
+    const f={trend:ft,stoch:fs,poc:fp,dxy:fd,sess:ss,liq:fl,z,cr,act};
+    let raw=0,ws=0;for(const k of Object.keys(cfg.w))if(act[k]){raw+=cfg.w[k]*f[k].s;ws+=cfg.w[k]}raw=ws?raw/ws*100:0;
     if(cfg.on.sess)raw*=ss.damp;
     F[i]=f;score[i]=clamp(raw,-100,100)}
-  const sigs=[];let lastB=-99,lastS=-99;
-  for(let i=start+1;i<n-1;i++){const sc=score[i],pv=score[i-1];if(sc==null||pv==null)continue;const kUp=st.K[i]>st.D[i];
-    if(sc>=cfg.thr&&pv<cfg.thr&&kUp&&i-lastB>4){sigs.push({i,side:'BUY',sc});lastB=i}
-    else if(sc<=-cfg.thr&&pv>-cfg.thr&&!kUp&&i-lastS>4){sigs.push({i,side:'SELL',sc});lastS=i}}
+  // Fire when the score is past the threshold and stochastics confirm: either the score just crossed,
+  // or a fresh %K/%D cross happens while the score stays past it (trend continuation). One per side per cooldown.
+  const sigs=[];let lastB=-1e9,lastS=-1e9;const cool=T.hz;
+  for(let i=start+1;i<n-1;i++){const sc=score[i],pv=score[i-1];if(sc==null||pv==null||st.K[i]==null||st.K[i-1]==null)continue;
+    const kUp=st.K[i]>st.D[i],xUp=kUp&&st.K[i-1]<=st.D[i-1],xDn=!kUp&&st.K[i-1]>=st.D[i-1];
+    if(sc>=cfg.thr&&kUp&&(pv<cfg.thr||xUp)&&i-lastB>=cool){sigs.push({i,side:'BUY',sc});lastB=i}
+    else if(sc<=-cfg.thr&&!kUp&&(pv>-cfg.thr||xDn)&&i-lastS>=cool){sigs.push({i,side:'SELL',sc});lastS=i}}
   const idx=new Map();bars.forEach((b,i)=>idx.set(b.t,i));
   const price=C[n-1];
-  M={n,C,st,sr,at,prof,dxy,sess,lm,mode,F,score,sigs,idx,start,clUp:clusters(lm,lm.Sh,price,true),clDn:clusters(lm,lm.L,price,false)};
+  M={n,C,st,sr,at,e20,e50,prof,dxy,sess,lm,mode,F,score,sigs,idx,start,clUp:clusters(lm,lm.Sh,price,true),clDn:clusters(lm,lm.L,price,false)};
 }
 
 // ---------- charts ----------
@@ -683,6 +703,7 @@ function renderProp(){
 function renderFactors(){
   const i=M.n-1,f=M.F[i],b=S.bars[i],P=M.prof[i],T=TF[cfg.tf];
   const det={
+    trend:[M.e50[i]!=null?`EMA20 ${fP(M.e20[i])} · EMA50 ${fP(M.e50[i])} · price ${fPct((b.c-M.e20[i])/M.e20[i])} vs EMA20`:'Needs 50 bars of history'],
     stoch:[`%K ${M.st.K[i].toFixed(0)} · %D ${M.st.D[i].toFixed(0)} · StochRSI ${M.sr.K[i]!=null?M.sr.K[i].toFixed(0):'—'}`],
     poc:[`POC ${fP(P.poc)} · VAH ${fP(P.vah)} · VAL ${fP(P.val)}`,`Price ${fPct((b.c-P.poc)/P.poc)} vs POC · profile of last ${T.vp} bars (${Math.round(T.vp*T.sec/3600)}h)`],
     dxy:[M.dxy[i]!=null?`DXY ${M.dxy[i].toFixed(2)} · ${T.dl}-bar change ${fPct(M.dxy[i]/M.dxy[i-T.dl]-1,3)}${f.z!=null?` (z ${f.z.toFixed(1)})`:''}`:'DXY data unavailable',
@@ -690,7 +711,8 @@ function renderFactors(){
     sess:[isFinite(f.sess.ah)?`Asia range today ${fP(f.sess.al)} – ${fP(f.sess.ah)}`:'Asia range not set yet'],
     liq:[f.liq.up+f.liq.dn>0?`Est. liquidation pool within 4%: ${Math.round(f.liq.up/(f.liq.up+f.liq.dn)*100)}% above · ${Math.round(f.liq.dn/(f.liq.up+f.liq.dn)*100)}% below`+(M.mode==='oi'?` (${fUSD(f.liq.up)} / ${fUSD(f.liq.dn)})`:''):'No modelled liquidations near price']};
   $('#factors').innerHTML=Object.keys(cfg.w).map(k=>{const s=f[k].s,w=Math.abs(s)*50;
-    return `<div class="f ${cfg.on[k]?'':'off'}"><div class="fh"><b>${FNAME[k]}</b><small>weight ${cfg.w[k]}${cfg.on[k]?'':' · off'}</small><span class="v ${s>0.05?'up':s<-0.05?'dn':''}">${fS(s)}</span></div>
+    const idle=cfg.on[k]&&f.act&&!f.act[k];
+    return `<div class="f ${cfg.on[k]&&!idle?'':'off'}"><div class="fh"><b>${FNAME[k]}</b><small>weight ${cfg.w[k]}${cfg.on[k]?(idle?' · inactive now':''):' · off'}</small><span class="v ${s>0.05?'up':s<-0.05?'dn':''}">${fS(s)}</span></div>
      <div class="bar"><i style="${s>=0?`left:50%;width:${w}%;background:var(--buy)`:`left:${50-w}%;width:${w}%;background:var(--sell)`}"></i></div>
      <p class="t">${f[k].tag}</p>${det[k].map(x=>`<p>${x}</p>`).join('')}</div>`}).join('');
   $('#fNote').textContent='scores −1…+1 on the live bar';

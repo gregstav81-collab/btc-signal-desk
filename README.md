@@ -2,8 +2,9 @@
 
 Live BTC buy/sell signal page. Open it here: https://gregstav81-collab.github.io/btc-signal-desk/
 
-It combines five factors into one score from −100 to +100:
+It combines six factors into one score from −100 to +100:
 
+- **Trend / momentum**: EMA20 vs EMA50 direction and slope, plus impulse moves of 3+ ATR. In a downtrend, oversold stochastics no longer count as a buy, and overbought no longer counts as a sell in an uptrend.
 - **Stochastics**: Stoch 14·3·3 and StochRSI 14·14·3·3 crosses in oversold/overbought zones
 - **POC / value area**: volume profile point of control, plus value-area high/low reclaims and rejections
 - **DXY**: synthetic dollar index (ICE weights, Kraken FX). Dollar up = bearish BTC. The weight is scaled by the live BTC–DXY correlation.
@@ -48,7 +49,8 @@ curl -fsSL https://raw.githubusercontent.com/gregstav81-collab/btc-signal-desk/m
 
 ### What you'll receive
 
-- **BUY/SELL signals** with entry, stop, targets and the top reasons. They're checked on every closed bar.
+- **BUY/SELL signals** with entry, stop, targets and the top reasons. They're checked on every closed bar. A signal also repeats on a fresh stochastic cross while the score stays past the threshold (trend continuation), at most once per cooldown.
+- **Big-move alerts** when BTC moves ±1.5% in 15 minutes or ±2.5% in 1 hour, whatever the score says.
 - **London open and NY open heads-ups**, 5 minutes before each open (weekdays).
 
 ### Options

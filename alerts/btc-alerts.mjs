@@ -16,6 +16,7 @@
 //   THR          signal threshold, default 45 (same as the page)
 //   LEAN         "1" = also alert when the score crosses half the threshold
 //   SESSIONS     "0" = no London/NY open heads-ups (default on)
+//   MOVES        "0" = no big-move alerts (default on: ±1.5% in 15 min or ±2.5% in 1 hour)
 //   HEADSUP_MIN  minutes before an open to send the heads-up (default 5).
 //                Values over 5 use a 60-minute window (hourly runs: exactly one heads-up per open)
 //   ONCE         "1" = check once and exit (for scheduled runs). With an ntfy topic,
@@ -37,10 +38,12 @@ const TFS = (process.env.TFS || '15m').split(',').map(s => s.trim()).filter(Bool
 const THR = Number(process.env.THR || 45);
 const LEAN = process.env.LEAN === '1';
 const SESSIONS = process.env.SESSIONS !== '0';
+const MOVES = process.env.MOVES !== '0';
 const HEADSUP = Number(process.env.HEADSUP_MIN || 5);
 const HEADSUP_FROM = HEADSUP > 5 ? HEADSUP - 60 : 0;
 const ONCE = process.env.ONCE === '1';
 const DRY = process.env.DRY === '1' || (!TOPIC && !(TG_TOKEN && TG_CHAT));
+const FAST_TF = TFS.slice().sort((a, b) => ({ '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 }[a] || 1e9) - ({ '5m': 300, '15m': 900, '1h': 3600, '4h': 14400 }[b] || 1e9))[0];
 const STATE_FILE = path.join(os.homedir(), '.btc-signal-desk-alerts.json');
 
 const log = (...a) => console.log(new Date().toLocaleTimeString([], { hour12: false }), ...a);
@@ -97,13 +100,13 @@ async function recentMsgs() {
     const r = await fetch(`${SERVER}/${encodeURIComponent(TOPIC)}/json?poll=1&since=3h`);
     const t = await r.text();
     recent = t.split('\n').filter(Boolean).map(l => { try { return JSON.parse(l); } catch (e) { return null; } })
-      .filter(m => m && m.event === 'message').map(m => ({ title: m.title || '', message: m.message || '' }));
+      .filter(m => m && m.event === 'message').map(m => ({ title: m.title || '', message: m.message || '', time: m.time || 0 }));
   } catch (e) { recent = []; }
   return recent;
 }
-async function alreadySent(titleStart, bodyHas) {
-  const list = await recentMsgs();
-  return list.some(m => m.title.startsWith(titleStart) && (!bodyHas || m.message.includes(bodyHas)));
+async function alreadySent(titleStart, bodyHas, maxAgeSec) {
+  const list = await recentMsgs(), now = Date.now() / 1000;
+  return list.some(m => m.title.startsWith(titleStart) && (!bodyHas || m.message.includes(bodyHas)) && (!maxAgeSec || now - m.time <= maxAgeSec));
 }
 
 // ---------- push ----------
@@ -190,7 +193,29 @@ async function checkTf(tf) {
       }
     }
   }
+  if (tf === FAST_TF) await checkMove(tf, M);
   return M;
+}
+
+// Big moves: alert once an hour per direction when BTC moves ±1.5% in 15 min or ±2.5% in 1 hour,
+// whatever the signal score says (crashes and squeezes are worth knowing about on their own).
+async function checkMove(tf, M) {
+  if (!MOVES) return;
+  const bars = E.S.bars, n = bars.length, sec = E.TF[tf].sec, last = bars[n - 1].c;
+  const ago = s => bars[Math.max(0, n - 1 - Math.round(s / sec))].c;
+  const r15 = last / ago(900) - 1, r60 = last / ago(3600) - 1;
+  const hit = Math.abs(r15) >= 0.015 ? ['15 min', r15] : Math.abs(r60) >= 0.025 ? ['1 hour', r60] : null;
+  if (!hit) return;
+  const dir = hit[1] < 0 ? 'down' : 'up', hour = new Date().toISOString().slice(0, 13);
+  const key = `move|${hour}|${dir}`;
+  if (state.sent[key] || await alreadySent(`Big move ${dir}`, null, 3600)) return;
+  const i = M.n - 1, sc = M.score[i];
+  await push({
+    title: `Big move ${dir}: BTC ${(hit[1] * 100).toFixed(1)}% in ${hit[0]} · ${E.fP(last)}`,
+    body: `Live score ${tf}: ${sc > 0 ? '+' : ''}${Math.round(sc)}\n${reasons(M, i)}`,
+    tags: [dir === 'down' ? 'chart_with_downwards_trend' : 'rocket', 'warning'], priority: 4,
+  });
+  remember(key);
 }
 
 // London open 08:00 UK and NY open 09:30 ET, weekdays: heads-up 5 minutes before.
