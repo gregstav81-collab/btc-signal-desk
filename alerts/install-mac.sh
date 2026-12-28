@@ -4,7 +4,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/gregstav81-collab/btc-signal-desk/main/alerts/install-mac.sh | NTFY_TOPIC=your-topic bash
 #
-# Optional: TFS=5m,15m (default) · THR=45 · LEAN=1 · SESSIONS=0
+# Optional: TFS=15m (default) · THR=45 · LEAN=1 · SESSIONS=0
 # Uninstall:  curl -fsSL .../install-mac.sh | bash -s uninstall
 set -euo pipefail
 
@@ -23,7 +23,7 @@ fi
 
 TOPIC="${NTFY_TOPIC:-}"
 if [ -z "$TOPIC" ]; then echo "Set your ntfy topic, e.g.  ... | NTFY_TOPIC=your-topic bash"; exit 1; fi
-TFS="${TFS:-5m,15m}"
+TFS="${TFS:-15m}"
 
 NODE="$(command -v node || true)"
 if [ -z "$NODE" ]; then

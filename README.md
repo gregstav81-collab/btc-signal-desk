@@ -50,6 +50,11 @@ curl -fsSL https://raw.githubusercontent.com/gregstav81-collab/btc-signal-desk/m
 ### What you'll receive
 
 - **BUY/SELL signals** with entry, stop, targets and the top reasons. They're checked on every closed bar. A signal also repeats on a fresh stochastic cross while the score stays past the threshold (trend continuation), at most once per cooldown.
+- **Early alerts** (on by default, `EARLY=0` turns them off). The BUY/SELL score confirms moves after they start: on average about 60% of the swing is already done when it fires. These alerts point at prices before they're reached:
+  - **Level map** with the London-open heads-up: yesterday's VAL/VAH/POC, high and low, the Asia high/low, and the nearest liquidation clusters above and below.
+  - **Near-level alert** when price comes within 0.3% of one of those levels (`LEVEL_PCT`). It includes a bounce zone, an invalidation price one ATR past the level, and a warning if the bounce would be against the trend.
+  - **Liquidation flush** the moment $0.8M or more of longs (or shorts) are liquidated on OKX within an hour, with at least half of it in the last 15 minutes (`LIQ_USD`).
+  - Every early alert is paper-logged to `~/.btc-signal-desk/paper-trades.csv`, with entry, 1h and 4h result, and best/worst move. A 7-day summary comes with the London heads-up.
 - **Big-move alerts** when BTC moves ±1.5% in 15 minutes or ±2.5% in 1 hour, whatever the score says.
 - **London open and NY open heads-ups**, 5 minutes before each open (weekdays).
 
